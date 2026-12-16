@@ -10,7 +10,7 @@ The solution uses an Application Load Balancer, EC2 Auto Scaling Group, private 
 
 The entire infrastructure is managed through one root CloudFormation stack and five nested stacks.
 
-**Project status:** Infrastructure templates created and syntax-validated. Deployment and runtime testing are pending.
+**Project status:** Successfully deployed and tested on AWS. High Availability, Self-Healing, HTTP health checks, automatic Scale Out and Scale In verified.
 
 ## Architecture
 
