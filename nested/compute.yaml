@@ -1,0 +1,179 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: Compute Stack for Highly Available Web Application
+
+Parameters:
+
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+
+  EC2SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: EC2 Security Group ID from Security Stack
+
+  EC2InstanceProfileArn:
+    Type: String
+    Description: Instance Profile ARN from Security Stack
+
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    Description: EC2 instance type
+
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+  PrivateSubnet1Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: First Private Subnet ID
+
+  PrivateSubnet2Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Second Private Subnet ID
+
+  TargetGroupArn:
+    Type: String
+    Description: Target Group ARN from ALB Stack
+
+  ASGMinSize:
+    Type: Number
+    Default: 2
+
+  ASGMaxSize:
+    Type: Number
+    Default: 4
+
+  ASGDesiredCapacity:
+    Type: Number
+    Default: 2
+
+Resources:
+
+  EC2LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub HA-WebApp-${Environment}-LT
+
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: !Ref InstanceType
+
+        IamInstanceProfile:
+          Arn: !Ref EC2InstanceProfileArn
+
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: false
+            Groups:
+              - !Ref EC2SecurityGroupId
+
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: !Sub HA-WebApp-${Environment}-EC2
+
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euxo pipefail
+
+            exec > >(tee /var/log/userdata.log) 2>&1
+
+            dnf install -y python3 curl
+
+            mkdir -p /opt/ha-webapp
+
+            cat > /opt/ha-webapp/app.py <<'PYTHON'
+            from http.server import BaseHTTPRequestHandler, HTTPServer
+            import socket
+
+            class Handler(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    if self.path == "/health":
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/plain")
+                        self.end_headers()
+                        self.wfile.write(b"OK")
+                    elif self.path == "/":
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html")
+                        self.end_headers()
+                        hostname = socket.gethostname()
+                        html = f"<h1>AWS Highly Available Web Application</h1><p>Served by EC2: {hostname}</p>"
+                        self.wfile.write(html.encode("utf-8"))
+                    else:
+                        self.send_response(404)
+                        self.end_headers()
+
+            HTTPServer(("0.0.0.0", 80), Handler).serve_forever()
+            PYTHON
+
+            cat > /etc/systemd/system/ha-webapp.service <<'SERVICE'
+            [Unit]
+            Description=Highly Available Web Application
+            After=network-online.target
+            Wants=network-online.target
+
+            [Service]
+            Type=simple
+            ExecStart=/usr/bin/python3 /opt/ha-webapp/app.py
+            Restart=always
+            RestartSec=5
+            User=root
+
+            [Install]
+            WantedBy=multi-user.target
+            SERVICE
+
+            systemctl daemon-reload
+            systemctl enable --now ha-webapp.service
+
+            curl --fail --retry 5 --retry-delay 2 \
+              http://127.0.0.1/health
+
+  WebAppAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      VPCZoneIdentifier:
+        - !Ref PrivateSubnet1Id
+        - !Ref PrivateSubnet2Id
+
+      MinSize: !Ref ASGMinSize
+      MaxSize: !Ref ASGMaxSize
+      DesiredCapacity: !Ref ASGDesiredCapacity
+
+      LaunchTemplate:
+        LaunchTemplateId: !Ref EC2LaunchTemplate
+        Version: !GetAtt EC2LaunchTemplate.LatestVersionNumber
+
+      TargetGroupARNs:
+        - !Ref TargetGroupArn
+
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 300
+
+      Tags:
+        - Key: Name
+          Value: !Sub HA-WebApp-${Environment}-ASG
+          PropagateAtLaunch: true
+
+Outputs:
+
+  LaunchTemplateId:
+    Description: EC2 Launch Template ID
+    Value: !Ref EC2LaunchTemplate
+
+  AutoScalingGroupName:
+    Description: Auto Scaling Group Name
+    Value: !Ref WebAppAutoScalingGroup

@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: Auto Scaling Policies for Highly Available Web Application
+
+Parameters:
+
+  AutoScalingGroupName:
+    Type: String
+    Description: Auto Scaling Group Name from Compute Stack
+
+  TargetCPUUtilization:
+    Type: Number
+    Default: 50
+    MinValue: 10
+    MaxValue: 90
+    Description: Target average CPU utilization percentage
+
+  InstanceWarmup:
+    Type: Number
+    Default: 300
+    MinValue: 0
+    Description: Instance warmup period in seconds
+
+Resources:
+
+  CPUScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AutoScalingGroupName
+
+      PolicyType: TargetTrackingScaling
+
+      EstimatedInstanceWarmup: !Ref InstanceWarmup
+
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+
+        TargetValue: !Ref TargetCPUUtilization
+
+        DisableScaleIn: false
+
+Outputs:
+
+  ScalingPolicyArn:
+    Description: ARN of CPU Target Tracking Scaling Policy
+    Value: !Ref CPUScalingPolicy

@@ -1,0 +1,93 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: Root Stack for Highly Available Web Application
+
+Parameters:
+
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+
+  TemplateBucketName:
+    Type: String
+    Default: aws-cfn-ha-760697107478-us-east-1
+    Description: S3 Bucket containing Nested Stack templates
+
+Mappings:
+
+  EnvironmentConfig:
+    dev:
+      MinSize: 1
+      MaxSize: 2
+      DesiredCapacity: 1
+      TargetCPU: 60
+
+    prod:
+      MinSize: 2
+      MaxSize: 4
+      DesiredCapacity: 2
+      TargetCPU: 50
+
+Resources:
+
+  NetworkStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub https://${TemplateBucketName}.s3.${AWS::Region}.amazonaws.com/nested/network.yaml
+
+  SecurityStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub https://${TemplateBucketName}.s3.${AWS::Region}.amazonaws.com/nested/security.yaml
+      Parameters:
+        VpcId: !GetAtt NetworkStack.Outputs.VpcId
+
+  ALBStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub https://${TemplateBucketName}.s3.${AWS::Region}.amazonaws.com/nested/alb.yaml
+      Parameters:
+        VpcId: !GetAtt NetworkStack.Outputs.VpcId
+        PublicSubnet1Id: !GetAtt NetworkStack.Outputs.PublicSubnet1Id
+        PublicSubnet2Id: !GetAtt NetworkStack.Outputs.PublicSubnet2Id
+        ALBSecurityGroupId: !GetAtt SecurityStack.Outputs.ALBSecurityGroupId
+
+  ComputeStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub https://${TemplateBucketName}.s3.${AWS::Region}.amazonaws.com/nested/compute.yaml
+      Parameters:
+        Environment: !Ref Environment
+        EC2SecurityGroupId: !GetAtt SecurityStack.Outputs.EC2SecurityGroupId
+        EC2InstanceProfileArn: !GetAtt SecurityStack.Outputs.EC2InstanceProfileArn
+        PrivateSubnet1Id: !GetAtt NetworkStack.Outputs.PrivateSubnet1Id
+        PrivateSubnet2Id: !GetAtt NetworkStack.Outputs.PrivateSubnet2Id
+        TargetGroupArn: !GetAtt ALBStack.Outputs.TargetGroupArn
+        ASGMinSize: !FindInMap [EnvironmentConfig, !Ref Environment, MinSize]
+        ASGMaxSize: !FindInMap [EnvironmentConfig, !Ref Environment, MaxSize]
+        ASGDesiredCapacity: !FindInMap [EnvironmentConfig, !Ref Environment, DesiredCapacity]
+
+  ScalingStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub https://${TemplateBucketName}.s3.${AWS::Region}.amazonaws.com/nested/scaling.yaml
+      Parameters:
+        AutoScalingGroupName: !GetAtt ComputeStack.Outputs.AutoScalingGroupName
+        TargetCPUUtilization: !FindInMap [EnvironmentConfig, !Ref Environment, TargetCPU]
+
+Outputs:
+
+  ALBDNSName:
+    Description: Application Load Balancer DNS Name
+    Value: !GetAtt ALBStack.Outputs.ALBDNSName
+
+  VpcId:
+    Description: VPC ID
+    Value: !GetAtt NetworkStack.Outputs.VpcId
+
+  ALBArn:
+    Description: Application Load Balancer ARN
+    Value: !GetAtt ALBStack.Outputs.ALBArn
