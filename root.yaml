@@ -20,9 +20,9 @@ Mappings:
 
   EnvironmentConfig:
     dev:
-      MinSize: 1
-      MaxSize: 2
-      DesiredCapacity: 1
+      MinSize: 2
+      MaxSize: 3
+      DesiredCapacity: 2
       TargetCPU: 60
 
     prod:
@@ -58,7 +58,7 @@ Resources:
   ComputeStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub https://${TemplateBucketName}.s3.${AWS::Region}.amazonaws.com/nested/compute.yaml
+      TemplateURL: !Sub https://${TemplateBucketName}.s3.${AWS::Region}.amazonaws.com/nested/compute.yaml?version=2
       Parameters:
         Environment: !Ref Environment
         EC2SecurityGroupId: !GetAtt SecurityStack.Outputs.EC2SecurityGroupId

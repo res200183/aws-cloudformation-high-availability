@@ -280,3 +280,45 @@ Verify stack deletion and check for any remaining billable resources.
 - [ ] Test EC2 recovery and scaling
 - [ ] Test Dev/Prod deployments and rollback
 - [ ] Add screenshots and verified test results
+
+## Verified Deployment and Test Results
+
+**Test date:** December 16, 2026
+**AWS Region:** us-east-1
+**Environment:** dev
+
+### Infrastructure Deployment
+- Root CloudFormation stack: CREATE_COMPLETE
+- Subsequent infrastructure updates: UPDATE_COMPLETE
+- Five nested stacks successfully deployed
+- Application Load Balancer successfully routed traffic to EC2
+- Application endpoint returned HTTP 200 OK
+- Health check endpoint `/health` returned HTTP 200 OK
+
+### High Availability
+- Two EC2 instances deployed across us-east-1a and us-east-1b
+- Both instances reached InService and Healthy status
+- Application remained accessible through the ALB after one EC2 instance was terminated
+
+### Self-Healing Test
+- Manually terminated one EC2 instance to simulate failure
+- Auto Scaling Group automatically launched a replacement
+- Desired capacity of two instances was restored
+- Both replacement and surviving instances reached Healthy status
+
+### Automatic Scaling Test
+- Target Tracking Scaling Policy configured with 60% target CPU utilization
+- Generated controlled CPU load on two EC2 instances using AWS Systems Manager
+- CloudWatch AlarmHigh entered ALARM state
+- Auto Scaling automatically increased desired capacity from two to three
+- All three EC2 instances reached InService and Healthy status
+- After CPU utilization decreased, Auto Scaling automatically reduced desired capacity from three to two
+
+### Troubleshooting
+- Identified a curl and curl-minimal package conflict in Amazon Linux 2023
+- Corrected CloudFormation Launch Template UserData
+- Updated nested CloudFormation stack and performed an EC2 Instance Refresh
+- Resolved HTTP 502 Bad Gateway caused by application startup failure
+
+### Test Outcome
+Deployment, HTTP health checks, multi-AZ instance placement, EC2 self-healing, CPU-based scale-out, and automatic scale-in were successfully verified.
