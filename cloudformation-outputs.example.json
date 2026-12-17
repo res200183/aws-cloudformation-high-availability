@@ -1,0 +1,17 @@
+[
+  {
+    "OutputKey": "ALBDNSName",
+    "OutputValue": "example-alb.us-east-1.elb.amazonaws.com",
+    "Description": "Application Load Balancer DNS Name"
+  },
+  {
+    "OutputKey": "VpcId",
+    "OutputValue": "vpc-0123456789abcdef0",
+    "Description": "VPC ID"
+  },
+  {
+    "OutputKey": "ALBArn",
+    "OutputValue": "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-alb/0123456789abcdef",
+    "Description": "Application Load Balancer ARN"
+  }
+]
